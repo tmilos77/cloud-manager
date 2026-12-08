@@ -27,7 +27,7 @@ func loadSecret(ctx context.Context, st composed.State) (error, context.Context)
 				MutateStatus(func(c *cloudresourcesv1beta1.Certificate) {
 					c.SetStatusProviderError("Secret not found")
 				}).
-				OnSuccess(composed.Requeue).
+				OnSuccess(composed.RequeueRateLimitedQuick()).
 				Run(ctx, state.Cluster().K8sClient())
 		}
 		return composed.LogErrorAndReturn(err, "Error loading Secret", composed.StopWithRequeue, ctx)

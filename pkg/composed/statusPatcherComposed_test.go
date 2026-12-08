@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/elliotchance/pie/v2"
+	"github.com/google/uuid"
 	cloudcontrolv1beta1 "github.com/kyma-project/cloud-manager/api/cloud-control/v1beta1"
 	commonscheme "github.com/kyma-project/cloud-manager/pkg/common/scheme"
 	"github.com/stretchr/testify/assert"
@@ -21,10 +23,10 @@ type statusPatchErrorHandlerMock struct {
 	callCount int
 }
 
-func (m *statusPatchErrorHandlerMock) handle(ctx context.Context, err error) (bool, error) {
+func (m *statusPatchErrorHandlerMock) handle(ctx context.Context, obj ObjWithStatus, err error) (bool, error) {
 	m.callCount++
 	if m.h != nil {
-		return m.h(ctx, err)
+		return m.h(ctx, obj, err)
 	}
 	return false, nil
 }
@@ -40,10 +42,11 @@ func (h statusPatchErrorHandlerMocks) toHandlers() []StatusPatchErrorHandler {
 func TestStatusPatcherComposed(t *testing.T) {
 
 	objName := "test-subscription"
+	defaultRequeue := 11 * time.Second
 
 	create := func(err error) (client.Client, *cloudcontrolv1beta1.Subscription) {
 		obj := cloudcontrolv1beta1.NewSubscriptionBuilder().
-			WithName(objName).
+			WithName(objName + uuid.NewString()).
 			WithNamespace("default").
 			WithAws("test-account-id").
 			Build()
@@ -90,7 +93,11 @@ func TestStatusPatcherComposed(t *testing.T) {
 		assert.Equal(t, len(onStatusChanged), len(expectedOnStatusChangedCalls), "invalid test case: len(onStatusChanged) != len(expectedOnStatusChangedCalls)")
 		assert.Equal(t, len(onFailure), len(expectedOnFailureCalls), "invalid test case: len(onFailure) != len(expectedOnFailureCalls)")
 		c, patchedObj := create(patchErr)
-		p := NewStatusPatcherComposed(patchedObj)
+		p := NewStatusPatcherComposed(patchedObj).
+			OnFailure(
+				Log("failed to patch status in test"),
+				RequeueAfter(defaultRequeue),
+			)
 		if mutate {
 			p = p.MutateStatus(mutateStatusReady)
 		}
@@ -167,15 +174,15 @@ func TestStatusPatcherComposed(t *testing.T) {
 				nil, nil,
 			},
 			{
-				"calls given success handlers until flow control provided", StopWithRequeue,
+				"calls given success handlers until flow control provided", StopWithRequeueDelay(time.Second),
 				nil, nil,
-				statusPatchErrorHandlerMocks{hm(nil), hm(Requeue), hm(nil)}, []bool{true, true, false},
+				statusPatchErrorHandlerMocks{hm(nil), hm(RequeueAfter(time.Second)), hm(nil)}, []bool{true, true, false},
 				nil, nil,
 			},
 			{
 				"status changed handlers called and success handlers called until flow control provided", StopAndForget,
 				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil)}, []bool{true, true, true},
-				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil), hm(Requeue)}, []bool{true, true, false, false},
+				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil), hm(RequeueAfter(time.Second))}, []bool{true, true, false, false},
 				nil, nil,
 			},
 		}
@@ -217,15 +224,15 @@ func TestStatusPatcherComposed(t *testing.T) {
 				nil, nil,
 			},
 			{
-				"calls given success handlers until flow control provided", StopWithRequeue,
+				"calls given success handlers until flow control provided", StopWithRequeueDelay(time.Second),
 				nil, nil,
-				statusPatchErrorHandlerMocks{hm(nil), hm(Requeue), hm(nil)}, []bool{true, true, false},
+				statusPatchErrorHandlerMocks{hm(nil), hm(RequeueAfter(time.Second)), hm(nil)}, []bool{true, true, false},
 				nil, nil,
 			},
 			{
 				"status changed handlers are not called and success handlers called until flow control provided", StopAndForget,
 				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil)}, []bool{false, false, false},
-				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil), hm(Requeue)}, []bool{true, true, false, false},
+				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil), hm(RequeueAfter(time.Second))}, []bool{true, true, false, false},
 				nil, nil,
 			},
 		}
@@ -249,34 +256,34 @@ func TestStatusPatcherComposed(t *testing.T) {
 			expectedOnFailureCalls       []bool
 		}{
 			{
-				"by default it requeues", StopWithRequeue,
+				"by default it requeues", StopWithRequeueDelay(defaultRequeue),
 				nil, nil,
 				nil, nil,
 				nil, nil,
 			},
 			{
-				"calls all failure handlers", StopWithRequeue,
+				"calls all failure handlers", StopWithRequeueDelay(defaultRequeue),
 				nil, nil,
 				nil, nil,
 				statusPatchErrorHandlerMocks{hm(nil), hm(nil)}, []bool{false, false},
 			},
 			{
-				"doesnt call any success handler", StopWithRequeue,
+				"doesnt call any success handler", StopWithRequeueDelay(defaultRequeue),
 				nil, nil,
 				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil)}, []bool{false, false, false},
 				nil, nil,
 			},
 			{
-				"doesnt call any status changed handler", StopWithRequeue,
+				"doesnt call any status changed handler", StopWithRequeueDelay(defaultRequeue),
 				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil)}, []bool{false, false, false},
 				nil, nil,
 				nil, nil,
 			},
 			{
-				"calls failure handlers until some returns flow control", StopWithRequeue,
+				"calls failure handlers until some returns flow control", StopWithRequeueDelay(defaultRequeue),
 				nil, nil,
 				nil, nil,
-				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil), hm(Requeue)}, []bool{true, true, false, false},
+				statusPatchErrorHandlerMocks{hm(nil), hm(Forget), hm(nil), hm(RequeueAfter(time.Second))}, []bool{true, true, false, false},
 			},
 		}
 

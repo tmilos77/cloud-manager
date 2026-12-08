@@ -31,7 +31,7 @@ func deleteWebAcl(ctx context.Context, st composed.State) (error, context.Contex
 			MutateStatus(func(acl *cloudresourcesv1beta1.WafPolicy) {
 				acl.SetStatusDeletionBlockedByDependents("WebACL is still associated with AWS resources. Remove all associations before deleting.")
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			OnStatusChanged(composed.Log("WafPolicy DeletionBlockedByDependents")).
 			OnFailure(composed.Log("WafPolicy failed to patch status DeletionBlockedByDependents")).
 			Run(ctx, state.Cluster().K8sClient())
@@ -59,7 +59,7 @@ func deleteWebAcl(ctx context.Context, st composed.State) (error, context.Contex
 				MutateStatus(func(acl *cloudresourcesv1beta1.WafPolicy) {
 					acl.SetStatusProviderError(err.Error())
 				}).
-				OnSuccess(composed.Requeue).
+				OnSuccess(composed.RequeueRateLimitedQuick()).
 				OnStatusChanged(composed.Log("WafPolicy Error (retryable)")).
 				OnFailure(composed.Log("WafPolicy failed to patch status ProviderError")).
 				Run(ctx, state.Cluster().K8sClient())

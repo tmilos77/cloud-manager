@@ -27,7 +27,7 @@ func infraDelete(ctx context.Context, st composed.State) (error, context.Context
 			MutateStatus(func(vpcNetwork *cloudcontrolv1beta1.VpcNetwork) {
 				vpcNetwork.SetStatusProviderError(err.Error())
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 
@@ -43,7 +43,7 @@ func infraDelete(ctx context.Context, st composed.State) (error, context.Context
 			MutateStatus(func(vpcNetwork *cloudcontrolv1beta1.VpcNetwork) {
 				vpcNetwork.SetStatusProviderError(err.Error())
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 

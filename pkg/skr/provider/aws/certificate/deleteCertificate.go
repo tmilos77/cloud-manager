@@ -34,7 +34,7 @@ func deleteCertificate(ctx context.Context, st composed.State) (error, context.C
 				MutateStatus(func(c *cloudresourcesv1beta1.Certificate) {
 					c.SetStatusDeletionBlockedByDependents("Certificate is in use by AWS services. Detach from all services before deleting.")
 				}).
-				OnSuccess(composed.Requeue).
+				OnSuccess(composed.RequeueRateLimitedQuick()).
 				Run(ctx, state.Cluster().K8sClient())
 		}
 
@@ -43,7 +43,7 @@ func deleteCertificate(ctx context.Context, st composed.State) (error, context.C
 			MutateStatus(func(c *cloudresourcesv1beta1.Certificate) {
 				c.SetStatusProviderError(err.Error())
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 

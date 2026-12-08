@@ -35,13 +35,13 @@ composed.NewStatusPatcherComposed[T ObjWithStatus](obj T) *StatusPatcherComposed
 ### Pre-built Handlers
 
 ```go
-composed.Continue               // continue to next action (default OnSuccess)
-composed.Requeue                // return StopWithRequeue (default OnFailure)
-composed.RequeueAfter(duration) // return StopWithRequeueDelay
-composed.Forget                 // return StopAndForget
-composed.Log(msg)               // log message
-composed.LogError(err, msg)     // log error with message
-composed.LogIf(condition, msg)  // conditionally log
+composed.Continue                   // continue to next action (default OnSuccess)
+composed.RequeueRateLimitedQuick()  // return StopWithRequeue (default OnFailure)
+composed.RequeueAfter(duration)     // return StopWithRequeueDelay
+composed.Forget                     // return StopAndForget
+composed.Log(msg)                   // log message
+composed.LogError(err, msg)         // log error with message
+composed.LogIf(condition, msg)      // conditionally log
 ```
 
 ### Pattern 1: Ready status with stale check
@@ -93,7 +93,7 @@ func statusError(ctx context.Context, st composed.State) (error, context.Context
         }).
         OnSuccess(
             composed.LogError(state.providerErr, "Provider error"),
-            composed.Requeue,
+            composed.RequeueRateLimitedSlow1s(),
         ).
         Run(ctx, state.Cluster().K8sClient())
 }

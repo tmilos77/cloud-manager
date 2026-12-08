@@ -170,7 +170,9 @@ func (r *ObjectRateLimiter) Forget(item client.Object) {
 
 func (r *ObjectRateLimiter) objectKey(obj client.Object) string {
 	var gk *schema.GroupKind
-	if obj.GetObjectKind().GroupVersionKind().Group != "" && obj.GetObjectKind().GroupVersionKind().Kind != "" {
+	if obj == nil {
+		gk = new(schema.GroupKind{Kind: fmt.Sprintf("%T", obj)})
+	} else if obj.GetObjectKind().GroupVersionKind().Group != "" && obj.GetObjectKind().GroupVersionKind().Kind != "" {
 		gk = new(obj.GetObjectKind().GroupVersionKind().GroupKind())
 	} else if arr, _, err := commonscheme.KcpScheme.ObjectKinds(obj); err == nil {
 		gk = new(arr[0].GroupKind())

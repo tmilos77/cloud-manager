@@ -24,7 +24,7 @@ func infraCreateUpdate(ctx context.Context, st composed.State) (error, context.C
 			MutateStatus(func(vpcNetwork *cloudcontrolv1beta1.VpcNetwork) {
 				vpcNetwork.SetStatusProviderError(err.Error())
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 
@@ -56,7 +56,7 @@ func infraCreateUpdate(ctx context.Context, st composed.State) (error, context.C
 			MutateStatus(func(vpcNetwork *cloudcontrolv1beta1.VpcNetwork) {
 				vpcNetwork.SetStatusProviderError(err.Error())
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 
@@ -69,7 +69,7 @@ func infraCreateUpdate(ctx context.Context, st composed.State) (error, context.C
 		}).
 		OnSuccess(
 			composed.Log("AliCloud VPC created, requeueing to wait for Available"),
-			composed.Requeue,
+			composed.RequeueRateLimitedQuick(),
 		).
 		Run(ctx, state.Cluster().K8sClient())
 }

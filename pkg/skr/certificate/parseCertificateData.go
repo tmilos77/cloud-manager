@@ -22,7 +22,7 @@ func parseCertificateData(ctx context.Context, st composed.State) (error, contex
 			MutateStatus(func(c *cloudresourcesv1beta1.Certificate) {
 				c.SetStatusProviderError("Secret missing required key tls.crt")
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedSlow1s()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 
@@ -33,7 +33,7 @@ func parseCertificateData(ctx context.Context, st composed.State) (error, contex
 			MutateStatus(func(c *cloudresourcesv1beta1.Certificate) {
 				c.SetStatusProviderError("Secret missing required key tls.key")
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedSlow1s()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 
@@ -46,7 +46,7 @@ func parseCertificateData(ctx context.Context, st composed.State) (error, contex
 			MutateStatus(func(c *cloudresourcesv1beta1.Certificate) {
 				c.SetStatusProviderError("Failed to decode certificate PEM")
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedSlow1s()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 

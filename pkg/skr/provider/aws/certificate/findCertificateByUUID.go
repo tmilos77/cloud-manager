@@ -31,7 +31,7 @@ func findCertificateByUUID(ctx context.Context, st composed.State) (error, conte
 			}).
 			OnStatusChanged(composed.Log("Failed to list certificates")).
 			OnFailure(composed.Log("Error patching Certificate with list error")).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 
@@ -50,7 +50,7 @@ func findCertificateByUUID(ctx context.Context, st composed.State) (error, conte
 				}).
 				OnStatusChanged(composed.Log("Failed to retrieve certificate tags")).
 				OnFailure(composed.Log("Error patching Certificate with ListTags error")).
-				OnSuccess(composed.Requeue).
+				OnSuccess(composed.RequeueRateLimitedQuick()).
 				Run(ctx, state.Cluster().K8sClient())
 		}
 
@@ -76,7 +76,7 @@ func findCertificateByUUID(ctx context.Context, st composed.State) (error, conte
 			}).
 			OnStatusChanged(composed.Log("Multiple certificates with same cloud-manager id tag - data inconsistency")).
 			OnFailure(composed.Log("Error patching Certificate with duplicate certificate error")).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 

@@ -29,7 +29,7 @@ func statusReady(ctx context.Context, st composed.State) (error, context.Context
 		}).
 		OnFailure(
 			composed.Log("Error patching CloudResources with Ready condition true"),
-			composed.Requeue,
+			composed.RequeueRateLimitedSlow1s(),
 		).
 		OnSuccess(composed.Forget).
 		OnStatusChanged(composed.Log("CloudResources patched to Ready true")).

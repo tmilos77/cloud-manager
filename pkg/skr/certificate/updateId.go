@@ -38,7 +38,7 @@ func updateId(ctx context.Context, st composed.State) (error, context.Context) {
 		MutateStatus(func(p *cloudresourcesv1beta1.Certificate) {
 			p.Status.Id = id
 		}).
-		OnFailure(composed.Log("Error updating SKR Certificate status ID"), composed.Requeue).
+		OnFailure(composed.Log("Error updating SKR Certificate status ID"), composed.RequeueRateLimitedSlow1s()).
 		OnSuccess(composed.RequeueAfter(rate.Default.Quick.When(state.ObjAsCertificate()))).
 		OnStatusChanged(composed.Log("SKR Certificate updated status ID")).
 		Run(ctx, state.Cluster().K8sClient())

@@ -37,7 +37,7 @@ func importCertificate(ctx context.Context, st composed.State) (error, context.C
 			MutateStatus(func(c *cloudresourcesv1beta1.Certificate) {
 				c.SetStatusProviderError("Error importing certificate to ACM: " + err.Error())
 			}).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 

@@ -21,7 +21,7 @@ func infraCreateUpdate(ctx context.Context, st composed.State) (error, context.C
 			}).
 			OnSuccess(
 				composed.LogError(err, "Provider error on KCP VpcNetwork create/update"),
-				composed.Requeue,
+				composed.RequeueRateLimitedQuick(),
 			).
 			Run(ctx, state.Cluster().K8sClient())
 	}

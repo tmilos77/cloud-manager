@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kyma-project/cloud-manager/pkg/common/rate"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -132,28 +133,48 @@ func (u *StatusPatcher[T]) Patch(ctx context.Context, c client.Client) error {
 
 // ===============
 
-type StatusPatchErrorHandler func(context.Context, error) (bool, error)
+type StatusPatchErrorHandler func(context.Context, ObjWithStatus, error) (bool, error)
 
-func Continue(_ context.Context, err error) (bool, error) {
+var _ StatusPatchErrorHandler = Continue
+
+func Continue(_ context.Context, obj ObjWithStatus, err error) (bool, error) {
 	return true, nil
 }
 
-func Requeue(_ context.Context, err error) (bool, error) {
-	return true, StopWithRequeue
+func RequeueRateLimited(limiter rate.ObjectRateLimiterInterface) StatusPatchErrorHandler {
+	return func(ctx context.Context, obj ObjWithStatus, err error) (bool, error) {
+		return true, StopWithRequeueDelay(limiter.When(obj))
+	}
+}
+
+func RequeueRateLimitedQuick() StatusPatchErrorHandler {
+	return RequeueRateLimited(rate.Default.Quick)
+}
+
+func RequeueRateLimitedSlow1s() StatusPatchErrorHandler {
+	return RequeueRateLimited(rate.Default.Slow1s)
+}
+
+func RequeueRateLimitedSlow10s() StatusPatchErrorHandler {
+	return RequeueRateLimited(rate.Default.Slow10s)
+}
+
+func RequeueRateLimitedUltraSlow1m() StatusPatchErrorHandler {
+	return RequeueRateLimited(rate.Default.UltraSlow1m)
 }
 
 func RequeueAfter(requeueAfter time.Duration) StatusPatchErrorHandler {
-	return func(_ context.Context, err error) (bool, error) {
+	return func(_ context.Context, obj ObjWithStatus, err error) (bool, error) {
 		return true, StopWithRequeueDelay(requeueAfter)
 	}
 }
 
-func Forget(_ context.Context, err error) (bool, error) {
+func Forget(_ context.Context, obj ObjWithStatus, err error) (bool, error) {
 	return true, StopAndForget
 }
 
 func LogError(err error, msg string) StatusPatchErrorHandler {
-	return func(ctx context.Context, _ error) (bool, error) {
+	return func(ctx context.Context, obj ObjWithStatus, _ error) (bool, error) {
 		logger := LoggerFromCtx(ctx)
 		logger.Error(err, msg)
 		return false, nil
@@ -161,7 +182,7 @@ func LogError(err error, msg string) StatusPatchErrorHandler {
 }
 
 func Log(msg string) StatusPatchErrorHandler {
-	return func(ctx context.Context, err error) (bool, error) {
+	return func(ctx context.Context, obj ObjWithStatus, err error) (bool, error) {
 		logger := LoggerFromCtx(ctx)
 		if err == nil {
 			logger.Info(msg)
@@ -173,7 +194,7 @@ func Log(msg string) StatusPatchErrorHandler {
 }
 
 func LogIf(condition bool, msg string) StatusPatchErrorHandler {
-	return func(ctx context.Context, err error) (bool, error) {
+	return func(ctx context.Context, obj ObjWithStatus, err error) (bool, error) {
 		if !condition {
 			return false, nil
 		}
@@ -204,7 +225,7 @@ func LogIf(condition bool, msg string) StatusPatchErrorHandler {
 // StatusPatchErrorHandler. Handlers are executed in the given order. The execution of handlers stops when first of them
 // returns action flow control result. By default, the patcher sets:
 //   - StatusPatcherComposed.OnSuccess(Continue())
-//   - StatusPatcherComposed.OnFailure(Requeue(), Log(genericMsg))
+//   - StatusPatcherComposed.OnFailure(Log(genericMsg), RequeueRateLimited(rate.Quick))
 //
 // Use StatusPatcherComposed.OnStatusChanged() to add handlers that are called on success but only if status has changed.
 // If an object is already in the desired status, then its status will not change, no next reconciliation will be triggered,
@@ -241,7 +262,7 @@ func NewStatusPatcherComposed[T ObjWithStatus](obj T) *StatusPatcherComposed[T] 
 		StatusPatcher: NewStatusPatcher(obj),
 		failureHandlers: []StatusPatchErrorHandler{
 			Log(fmt.Sprintf("failed to patch status for object %T %s/%s", obj, obj.GetNamespace(), obj.GetName())),
-			Requeue,
+			RequeueRateLimitedQuick(),
 		},
 		successHandlers: []StatusPatchErrorHandler{
 			Continue,
@@ -292,10 +313,11 @@ func (u *StatusPatcherComposed[T]) OnStatusChanged(handlers ...StatusPatchErrorH
 func (u *StatusPatcherComposed[T]) Run(ctx context.Context, c client.Client) (error, context.Context) {
 	resourceVersionBeforePatch := u.obj.GetResourceVersion()
 	err := u.Patch(ctx, c)
+	objClone := u.obj.DeepCopyObject().(ObjWithStatus)
 	var result error
 	if err != nil {
 		for _, h := range u.failureHandlers {
-			handled, res := h(ctx, err)
+			handled, res := h(ctx, objClone, err)
 			if handled {
 				result = res
 				break
@@ -305,11 +327,11 @@ func (u *StatusPatcherComposed[T]) Run(ctx context.Context, c client.Client) (er
 		if resourceVersionBeforePatch != u.obj.GetResourceVersion() {
 			// statusChangedHandlers can not affect the composed result and all are executed
 			for _, h := range u.statusChangedHandlers {
-				_, _ = h(ctx, err)
+				_, _ = h(ctx, objClone, err)
 			}
 		}
 		for _, h := range u.successHandlers {
-			handled, res := h(ctx, err)
+			handled, res := h(ctx, objClone, err)
 			if handled {
 				result = res
 				break

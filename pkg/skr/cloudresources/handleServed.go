@@ -46,7 +46,7 @@ func handleServed(ctx context.Context, st composed.State) (error, context.Contex
 			OnStatusChanged(composed.Log("Set CloudResources Served to True")).
 			OnFailure(
 				composed.Log("Error patching CloudResources status.served to true"),
-				composed.Requeue,
+				composed.RequeueRateLimitedSlow1s(),
 			).
 			OnSuccess(composed.Continue).
 			Run(ctx, state.Cluster().K8sClient())
@@ -67,7 +67,7 @@ func handleServed(ctx context.Context, st composed.State) (error, context.Contex
 		}).
 		OnFailure(
 			composed.Log("Error patching CloudResources status.served to false"),
-			composed.Requeue,
+			composed.RequeueRateLimitedSlow1s(),
 		).
 		OnSuccess(composed.Forget).
 		Run(ctx, state.Cluster().K8sClient())

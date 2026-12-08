@@ -28,7 +28,7 @@ func loadCertificate(ctx context.Context, st composed.State) (error, context.Con
 				c.SetStatusProviderError(err.Error())
 			}).
 			OnStatusChanged(composed.Log("Error loading certificate from ACM")).
-			OnSuccess(composed.Requeue).
+			OnSuccess(composed.RequeueRateLimitedQuick()).
 			Run(ctx, state.Cluster().K8sClient())
 	}
 

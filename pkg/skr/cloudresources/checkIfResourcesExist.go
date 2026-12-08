@@ -115,7 +115,7 @@ func checkIfResourcesExist(ctx context.Context, st composed.State) (error, conte
 		OnSuccess(composed.RequeueAfter(util.Timing.T10000ms())).
 		OnFailure(
 			composed.Log("Error patching	CloudResources with warning condition due to existing resources"),
-			composed.Requeue,
+			composed.RequeueRateLimitedSlow1s(),
 		).
 		OnStatusChanged(composed.Log("Can not deactivate module due to found resources")).
 		Run(ctx, state.Cluster().K8sClient())

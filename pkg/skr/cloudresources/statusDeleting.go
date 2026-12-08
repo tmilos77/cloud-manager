@@ -25,7 +25,7 @@ func statusDeleting(ctx context.Context, st composed.State) (error, context.Cont
 		}).
 		OnFailure(
 			composed.Log("Error patching CloudResources status.state to Deleting"),
-			composed.Requeue,
+			composed.RequeueRateLimitedSlow1s(),
 		).
 		OnSuccess(composed.Continue).
 		Run(ctx, state.Cluster().K8sClient())

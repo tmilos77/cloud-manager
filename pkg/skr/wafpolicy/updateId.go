@@ -38,7 +38,7 @@ func updateId(ctx context.Context, st composed.State) (error, context.Context) {
 		MutateStatus(func(p *cloudresourcesv1beta1.WafPolicy) {
 			p.Status.Id = id
 		}).
-		OnFailure(composed.Log("Error updating SKR WafPolicy with status ID"), composed.Requeue).
+		OnFailure(composed.Log("Error updating SKR WafPolicy with status ID"), composed.RequeueRateLimitedQuick()).
 		OnSuccess(composed.RequeueAfter(rate.Default.Quick.When(state.ObjAsWafPolicy()))).
 		OnStatusChanged(composed.Log("SKR WafPolicy updated with status ID")).
 		Run(ctx, state.Cluster().K8sClient())

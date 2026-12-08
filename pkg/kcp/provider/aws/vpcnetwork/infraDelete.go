@@ -18,7 +18,7 @@ func infraDelete(ctx context.Context, st composed.State) (error, context.Context
 			}).
 			OnSuccess(
 				composed.LogError(err, "Provider error on KCP VpcNetwork delete"),
-				composed.Requeue,
+				composed.RequeueRateLimitedQuick(),
 			).
 			Run(ctx, state.Cluster().K8sClient())
 	}
